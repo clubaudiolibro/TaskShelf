@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Prova l'APK release (con R8) su un emulatore: apre l'app, usa le schermate, controlla che non si chiuda."""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+PKG = "it.clubaudiolibro.taskshelf"
+
+
+def adb(*args):
+    return subprocess.run(["adb", *args], check=True, capture_output=True, text=True, errors="replace").stdout
+
+
+def nodes():
+    for _ in range(5):
+        try:
+            # se lo schermo non sta mai fermo il dump non scrive il file: meglio un errore che uno vecchio
+            adb("shell", "rm", "-f", "/sdcard/ui.xml")
+            adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+            return list(ET.fromstring(adb("shell", "cat", "/sdcard/ui.xml")).iter("node"))
+        except (subprocess.CalledProcessError, ET.ParseError):
+            time.sleep(2)
+    raise SystemExit("impossibile leggere lo schermo")
+
+
+def find(label, timeout=40):
+    end = time.time() + timeout
+    while time.time() < end:
+        for n in nodes():
+            if label in (n.get("text"), n.get("content-desc")):
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+                return (x1 + x2) // 2, (y1 + y2) // 2
+        time.sleep(1)
+    seen = [n.get("text") or n.get("content-desc") for n in nodes()]
+    raise SystemExit(f"non trovo «{label}». Sullo schermo: {[s for s in seen if s]}")
+
+
+def tap(label):
+    x, y = find(label)
+    adb("shell", "input", "tap", str(x), str(y))
+    time.sleep(1)
+
+
+def type_text(text):
+    adb("shell", "input", "text", text.replace(" ", "%s"))
+    time.sleep(1)
+
+
+def check_still(where):
+    """A schermo fermo l'app non deve ridisegnare di continuo (batteria)."""
+    time.sleep(2)
+    adb("shell", "dumpsys", "gfxinfo", PKG, "reset")
+    time.sleep(3)
+    frames = int(re.search(r"Total frames rendered: (\d+)", adb("shell", "dumpsys", "gfxinfo", PKG)).group(1))
+    if frames > 60:
+        raise SystemExit(f"{where}: lo schermo si ridisegna di continuo ({frames} fotogrammi in 3 secondi)")
+
+
+def start(*extra):
+    adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity", *extra)
+
+
+def main():
+    adb("install", "-r", sys.argv[1])
+    adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
+    adb("logcat", "-c")
+    start()
+
+    find("Mattina")
+    check_still("Oggi")
+    tap("Nuova attività")
+    type_text("Prova uno")
+    adb("shell", "input", "keyevent", "ENTER")
+    adb("shell", "input", "keyevent", "BACK")
+    adb("shell", "input", "keyevent", "BACK")
+    find("Senza orario")
+    tap("Prova uno")
+    find("Quando ricordarmelo")
+    tap("Nuova sottoattività")
+    type_text("Passo")
+    adb("shell", "input", "keyevent", "ENTER")
+    find("Completa: Passo")
+    adb("shell", "input", "keyevent", "BACK")
+    tap("Indietro")
+
+    tap("Liste")
+    tap("Cose da fare")
+    find("Prova uno")
+    tap("Calendario")
+    check_still("Calendario")
+    tap("Liste")
+    tap("Impostazioni")
+    find("Copia settimanale")
+    tap("Indietro")
+
+    # un promemoria vero: la sveglia è impostata nel sistema
+    tap("Oggi")
+    tap("Prova uno")
+    tap("Sera")
+    time.sleep(2)
+    if PKG not in adb("shell", "dumpsys", "alarm"):
+        raise SystemExit("la sveglia del promemoria non c'è")
+
+    # chiusa e riaperta: i dati ci sono ancora
+    adb("shell", "am", "force-stop", PKG)
+    start()
+    tap("Liste")
+    tap("Cose da fare")
+    tap("Completa Prova uno")
+    find("Completate, 1")
+    # quella che apre il widget
+    start("-a", f"{PKG}.VISTA", "-d", "taskshelf://apri/oggi")
+    find("Mattina")
+    if "TaskWidgetReceiver" not in adb("shell", "dumpsys", "appwidget"):
+        raise SystemExit("il widget non è nell'elenco del telefono")
+
+    crashes = adb("logcat", "-d", "-b", "crash")
+    if PKG in crashes:
+        print(crashes)
+        raise SystemExit("l'app è andata in errore")
+    print("Prova dell'APK release superata")
+
+
+if __name__ == "__main__":
+    main()

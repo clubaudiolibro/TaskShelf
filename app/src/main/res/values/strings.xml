@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TaskShelf</string>
+    <string name="widget_name">Elenco</string>
+    <string name="widget_description">Le attività di una lista, da spuntare e segnare con la stella</string>
+</resources>
