@@ -218,10 +218,12 @@ class Store(private val db: ShelfDatabase, private val onChange: () -> Unit = {}
 
     /** Sostituisce tutto con il contenuto di un backup già controllato. */
     suspend fun replaceAll(data: Dataset) = write {
+        // il calendario già in uso resta quello, anche se il backup è di prima che fosse creato
+        val calendar = settings()?.calendarId ?: data.settings.calendarId
         clearFolders(); clearLists(); clearTags()
         putFolders(data.folders); putLists(data.lists); putTasks(data.tasks)
         putSteps(data.steps); putTags(data.tags); putTaskTags(data.taskTags)
-        putSettings(data.settings)
+        putSettings(data.settings.copy(calendarId = calendar))
     }
 
     companion object {

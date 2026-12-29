@@ -70,6 +70,8 @@ class StoreTest {
         assertEquals(data.copy(tasks = emptyList()), back.copy(tasks = emptyList()))
         store.replaceAll(Backup.decode(Backup.encode(back, 1)))
         assertEquals(back.tasks.toSet(), store.load().tasks.toSet())
+        store.replaceAll(sample(today))
+        assertEquals("c", store.load().settings.calendarId)
     }
 
     @Test
