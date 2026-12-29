@@ -43,6 +43,16 @@ def tap(label):
     time.sleep(1)
 
 
+def scroll_to(label):
+    """Le pagine lunghe non stanno tutte nello schermo piccolo dell'emulatore."""
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
+    for _ in range(8):
+        if any(label in (n.get("text"), n.get("content-desc")) for n in nodes()):
+            return
+        adb("shell", "input", "swipe", str(width // 2), str(height * 7 // 10), str(width // 2), str(height * 4 // 10), "400")
+        time.sleep(1)
+
+
 def type_text(text):
     adb("shell", "input", "text", text.replace(" ", "%s"))
     time.sleep(1)
@@ -78,6 +88,7 @@ def main():
     find("Senza orario")
     tap("Prova uno")
     find("Quando ricordarmelo")
+    scroll_to("Nuova sottoattività")
     tap("Nuova sottoattività")
     type_text("Passo")
     adb("shell", "input", "keyevent", "ENTER")
@@ -92,6 +103,7 @@ def main():
     check_still("Calendario")
     tap("Liste")
     tap("Impostazioni")
+    scroll_to("Copia settimanale")
     find("Copia settimanale")
     tap("Indietro")
 
