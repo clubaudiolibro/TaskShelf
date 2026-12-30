@@ -84,11 +84,14 @@ def widget():
     tap("Aggiungi un'attività")
     type_text("Dal widget")
     adb("shell", "input", "keyevent", "ENTER")
-    adb("shell", "input", "keyevent", "BACK")
-    time.sleep(1)
-    # il primo «indietro» può chiudere solo la tastiera
-    if any(n.get("content-desc") == "Salva attività" for n in nodes()):
+    # una volta per la tastiera e una per la finestra; se ne servono di più l'app sta trattenendo «indietro»
+    for _ in range(2):
         adb("shell", "input", "keyevent", "BACK")
+        time.sleep(2)
+    if any(n.get("content-desc") == "Salva attività" for n in nodes()):
+        print(adb("shell", "dumpsys", "input_method")[:1500])
+        print("\n".join(r for r in adb("shell", "dumpsys", "activity", "activities").splitlines() if "Hist" in r or "Resumed" in r))
+        raise SystemExit("l'aggiunta rapida non si chiude con «indietro»")
     tap("Metti la stella a Dal widget")
     find("Togli la stella a Dal widget")
     tap("Completa Dal widget")
