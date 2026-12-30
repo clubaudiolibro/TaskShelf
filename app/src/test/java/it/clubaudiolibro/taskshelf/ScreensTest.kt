@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
@@ -27,16 +28,23 @@ import it.clubaudiolibro.taskshelf.core.ThemeMode
 import it.clubaudiolibro.taskshelf.core.Views
 import it.clubaudiolibro.taskshelf.data.ShelfDatabase
 import it.clubaudiolibro.taskshelf.data.Store
+import it.clubaudiolibro.taskshelf.widget.Backdrop
+import it.clubaudiolibro.taskshelf.widget.ChoiceRow
+import it.clubaudiolibro.taskshelf.widget.WidgetConfigActivity
 import it.clubaudiolibro.taskshelf.widget.WidgetContent
+import it.clubaudiolibro.taskshelf.widget.WidgetFrame
+import it.clubaudiolibro.taskshelf.widget.WidgetPrefs
 import it.clubaudiolibro.taskshelf.widget.WidgetRow
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -172,12 +180,23 @@ class ScreensTest {
         val context = rule.activity
         val now = load()
         // l'elenco vero scorre e qui resta vuoto: le sue righe si guardano a parte
-        val contents = listOf<Pair<String, @Composable () -> Unit>>(
-            "w1-oggi" to { WidgetContent(context, now, Views.MY_DAY, today) },
-            "w2-righe" to { Column { Views.day(now, today, today).forEach { WidgetRow(context, now, it, true, today) } } },
-            "w3-lista" to { Column { Views.open(now, Views.list("fare"), today).forEach { WidgetRow(context, now, DayEntry(it, null), false, today) } } },
+        val list = Views.list("fare")
+        val bought = Views.list("comprare")
+        val contents = listOf<Triple<String, String, @Composable () -> Unit>>(
+            Triple("w1-vuoto", "Oggi") { WidgetContent(context, now, 1, Views.MY_DAY, Backdrop.LIGHT, false, today) },
+            Triple("w2-oggi", "idraulico") {
+                WidgetFrame(context, now, 1, Views.MY_DAY, Backdrop.LIGHT, false) { Column { Views.day(now, today, today).forEach { WidgetRow(context, now, it, true, today) } } }
+            },
+            Triple("w3-lista", "idraulico") {
+                WidgetFrame(context, now, 1, list, Backdrop.LIGHT, false) { Column { Views.open(now, list, today).forEach { WidgetRow(context, now, DayEntry(it, null), false, today) } } }
+            },
+            Triple("w4-scelta", "Luoghi") {
+                WidgetFrame(context, now, 1, bought, Backdrop.LIGHT, true) {
+                    Column { listOf(Views.MY_DAY, Views.STARRED, list, bought, Views.list("luoghi")).forEach { ChoiceRow(context, now, it, it == bought, today) } }
+                }
+            },
         )
-        contents.forEach { (name, content) ->
+        contents.forEach { (name, expected, content) ->
             val remote = runBlocking { GlanceRemoteViews().compose(context, DpSize(340.dp, 380.dp)) { content() }.remoteViews }
             rule.runOnUiThread {
                 val parent = FrameLayout(context).apply { setBackgroundColor(0xFF8D8FC4.toInt()); setPadding(20, 20, 20, 20) }
@@ -191,9 +210,24 @@ class ScreensTest {
                 parent.layout(0, 0, 720, 800)
                 save(parent, name)
                 val texts = ArrayList<View>()
-                parent.findViewsWithText(texts, if (name == "w1-oggi") "Aggiungi" else "idraulico", View.FIND_VIEWS_WITH_TEXT)
+                parent.findViewsWithText(texts, expected, View.FIND_VIEWS_WITH_TEXT)
                 assertTrue(texts.isNotEmpty())
             }
         }
+    }
+
+    @Test
+    fun widgetSettings() {
+        val screen = Robolectric.buildActivity(WidgetConfigActivity::class.java, WidgetConfigActivity.intent(rule.activity, 7)).setup()
+        rule.waitUntilAtLeastOneExists(hasText("Trasparente"), 5_000)
+        rule.onNode(hasText("Trasparente")).performClick()
+        rule.waitForIdle()
+        rule.runOnUiThread { save(screen.get().window.decorView, "w5-impostazioni") }
+        val prefs = WidgetPrefs(rule.activity)
+        assertEquals(Backdrop.CLEAR, prefs.backdrop(7))
+        rule.onAllNodes(hasText("Luoghi da visitare")).onLast().performScrollTo().performClick()
+        rule.waitUntil(5_000) { prefs.view(7) == Views.list("luoghi") }
+        prefs.forget(7)
+        assertEquals(Views.MY_DAY to Backdrop.LIGHT, prefs.view(7) to prefs.backdrop(7))
     }
 }

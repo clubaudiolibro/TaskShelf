@@ -11,8 +11,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -22,8 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -35,8 +39,10 @@ import it.clubaudiolibro.taskshelf.data.Store
 import it.clubaudiolibro.taskshelf.italian
 import it.clubaudiolibro.taskshelf.ui.components.FieldRow
 import it.clubaudiolibro.taskshelf.ui.components.ListIcons
+import it.clubaudiolibro.taskshelf.ui.components.Pill
 import it.clubaudiolibro.taskshelf.ui.components.QuickAdd
 import it.clubaudiolibro.taskshelf.ui.components.ScreenTitle
+import it.clubaudiolibro.taskshelf.ui.components.SectionTitle
 import it.clubaudiolibro.taskshelf.ui.screens.viewIcon
 import it.clubaudiolibro.taskshelf.ui.theme.Shelf
 import it.clubaudiolibro.taskshelf.ui.theme.ShelfTheme
@@ -79,7 +85,7 @@ class QuickAddActivity : ComponentActivity() {
     }
 }
 
-/** Alla posa del widget, o tenendolo premuto: quale vista o lista mostrare. */
+/** Alla posa del widget, o dal suo ingranaggio: quale vista o lista mostrare e con che sfondo. */
 class WidgetConfigActivity : ComponentActivity() {
     override fun attachBaseContext(base: Context) = super.attachBaseContext(italian(base))
 
@@ -105,9 +111,21 @@ class WidgetConfigActivity : ComponentActivity() {
             val shown = data ?: return@setContent
             ShelfTheme(shown.settings.theme) {
                 Column(Modifier.fillMaxSize().background(Shelf.colors.page.back)) {
-                    ScreenTitle("Cosa mostrare")
+                    ScreenTitle("Widget")
                     Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
                         val now = prefs.view(id)
+                        var backdrop by remember { mutableStateOf(prefs.backdrop(id)) }
+                        SectionTitle("Sfondo", Modifier.padding(horizontal = Shelf.margin))
+                        Row(Modifier.padding(horizontal = Shelf.margin, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Backdrop.entries.forEach { choice ->
+                                Pill(choice.title, choice == backdrop) {
+                                    backdrop = choice
+                                    prefs.setBackdrop(id, choice)
+                                    lifecycleScope.launch { TaskWidget.refresh(this@WidgetConfigActivity) }
+                                }
+                            }
+                        }
+                        SectionTitle("Cosa mostrare", Modifier.padding(horizontal = Shelf.margin))
                         listOf(Views.MY_DAY, Views.STARRED, Views.PLANNED, Views.ALL).forEach { view ->
                             FieldRow(viewIcon(view), Views.title(shown, view), value = if (view == now) "Scelta" else null, onClick = { pick(view) })
                         }
@@ -119,5 +137,12 @@ class WidgetConfigActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    companion object {
+        fun intent(context: Context, id: Int): Intent = Intent(context, WidgetConfigActivity::class.java)
+            .setData(Uri.Builder().scheme("taskshelf").authority("widget").appendPath("$id").build())
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }
