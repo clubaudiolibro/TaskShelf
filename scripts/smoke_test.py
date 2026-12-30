@@ -85,7 +85,9 @@ def widget():
     type_text("Dal widget")
     adb("shell", "input", "keyevent", "ENTER")
     adb("shell", "input", "keyevent", "BACK")
-    if HOME not in adb("shell", "dumpsys", "window", "displays").split("mFocusedApp", 1)[-1][:300]:
+    time.sleep(1)
+    # il primo «indietro» può chiudere solo la tastiera
+    if any(n.get("content-desc") == "Salva attività" for n in nodes()):
         adb("shell", "input", "keyevent", "BACK")
     tap("Metti la stella a Dal widget")
     find("Togli la stella a Dal widget")
