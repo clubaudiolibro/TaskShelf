@@ -49,6 +49,7 @@ Si cambia `versione.txt`: nella prima riga il numero nuovo (`X.Y.Z`), sotto le n
 
 - `core/`: attività, ripetizioni, viste, regole del calendario, backup. Non dipende da Android.
 - `app/`: schermate (Jetpack Compose), database (Room), promemoria, widget (Glance), Google Drive e Google Calendar.
+- `prova-widget/`: finta Home che posa il widget sull'emulatore, solo per le prove.
 - `data/Store.kt`: tutte le modifiche ai dati passano da qui; `data/Effects.kt` aggiorna promemoria, widget e calendario.
 - Colori, caratteri e forme (grafica "Giornata"): `ui/theme/Theme.kt`.
 - Ogni modifica al database richiede una migrazione (gli schemi stanno in `app/schemas/`).

@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "TaskShelf"
-include(":core", ":app")
+include(":core", ":app", ":prova-widget")

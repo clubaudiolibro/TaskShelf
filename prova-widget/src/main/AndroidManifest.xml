@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="it.clubaudiolibro.taskshelf" />
+    </queries>
+    <uses-permission android:name="android.permission.BIND_APPWIDGET" />
+    <application android:label="Prova widget" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".HomeActivity" android:exported="true" android:launchMode="singleTask" />
+    </application>
+</manifest>
