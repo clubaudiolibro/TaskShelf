@@ -7,6 +7,7 @@ import time
 import xml.etree.ElementTree as ET
 
 PKG = "it.clubaudiolibro.taskshelf"
+HOME = "it.clubaudiolibro.provawidget"
 
 
 def adb(*args):
@@ -72,6 +73,35 @@ def start(*extra):
     adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity", *extra)
 
 
+def widget():
+    """Il widget posato su una finta Home (prova-widget/) e toccato davvero."""
+    adb("install", "-r", sys.argv[2])
+    adb("shell", "appwidget", "grantbind", "--package", HOME, "--user", "0")
+    adb("shell", "am", "start", "-W", "-n", f"{HOME}/.HomeActivity")
+    tap("Cambia lista, ora Oggi")
+    tap("Cose da fare")
+    find("Cambia lista, ora Cose da fare")
+    tap("Aggiungi un'attività")
+    type_text("Dal widget")
+    adb("shell", "input", "keyevent", "ENTER")
+    adb("shell", "input", "keyevent", "BACK")
+    if HOME not in adb("shell", "dumpsys", "window", "displays").split("mFocusedApp", 1)[-1][:300]:
+        adb("shell", "input", "keyevent", "BACK")
+    tap("Metti la stella a Dal widget")
+    find("Togli la stella a Dal widget")
+    tap("Completa Dal widget")
+    find("Niente da fare qui")
+    tap("Aggiorna")
+    tap("Impostazioni del widget")
+    tap("Trasparente")
+    tap("Importanti")
+    find("Cambia lista, ora Importanti")
+    # e di nuovo, dopo la scelta dalle impostazioni
+    tap("Cambia lista, ora Importanti")
+    tap("Oggi")
+    find("Cambia lista, ora Oggi")
+
+
 def main():
     adb("install", "-r", sys.argv[1])
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
@@ -127,6 +157,8 @@ def main():
     find("Mattina")
     if "TaskWidgetReceiver" not in adb("shell", "dumpsys", "appwidget"):
         raise SystemExit("il widget non è nell'elenco del telefono")
+
+    widget()
 
     crashes = adb("logcat", "-d", "-b", "crash")
     if PKG in crashes:
