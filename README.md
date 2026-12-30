@@ -13,7 +13,7 @@ I dati restano sul telefono; escono solo se accendi il backup su Google Drive o 
 ## Widget sulla Home
 
 Tieni premuto un punto vuoto della Home, tocca **Widget**, cerca **TaskShelf** e scegli cosa mostrare: oggi, una vista o una lista.
-Per cambiare lista: tieni premuto il widget e tocca la matita o l'ingranaggio.
+Per cambiare lista: tocca il suo nome nella barra in alto. L'ingranaggio apre le impostazioni del widget, con lo sfondo più o meno trasparente.
 
 ## Google Drive e Google Calendar (una volta sola)
 
