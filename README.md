@@ -10,6 +10,10 @@ I dati restano sul telefono; escono solo se accendi il backup su Google Drive o 
 3. Le versioni nuove compaiono in Obtainium e si installano sopra la vecchia: i dati restano.
    **Non disinstallare** l'app per aggiornarla, altrimenti i dati si cancellano.
 
+## Sottolivelli
+
+In una lista, **Opzioni > Modifica lista > Sottolivelli**: nessuno, 1 o 2. Abbassando il numero le sottoattività più profonde restano salvate ma nascoste.
+
 ## Widget sulla Home
 
 Tieni premuto un punto vuoto della Home, tocca **Widget**, cerca **TaskShelf** e scegli cosa mostrare: oggi, una vista o una lista.

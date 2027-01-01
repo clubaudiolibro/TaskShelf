@@ -65,7 +65,7 @@ object CalendarRules {
     private fun description(data: Dataset, task: Task): String = buildList {
         data.list(task.listId)?.let { add("Lista: ${it.name}") }
         val steps = data.stepsOf(task.id)
-        if (steps.isNotEmpty()) add(steps.joinToString("\n") { (if (it.done) "☑ " else "☐ ") + it.title })
+        if (steps.isNotEmpty()) add(steps.joinToString("\n") { (if (it.parentId != null) "    " else "") + (if (it.done) "☑ " else "☐ ") + it.title })
         if (task.note.isNotBlank()) add(task.note)
     }.joinToString("\n\n")
 }

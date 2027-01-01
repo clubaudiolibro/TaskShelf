@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import it.clubaudiolibro.taskshelf.core.*
 import it.clubaudiolibro.taskshelf.data.CalendarGoneException
@@ -13,11 +14,16 @@ import it.clubaudiolibro.taskshelf.data.ShelfDatabase
 import it.clubaudiolibro.taskshelf.data.Store
 import it.clubaudiolibro.taskshelf.reminders.ReminderReceiver
 import it.clubaudiolibro.taskshelf.reminders.Reminders
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -178,5 +184,71 @@ class StoreTest {
         assertEquals(first + 3, remote.writes)
         assertTrue("Nuovo titolo" in remote.events.getValue(CalendarRules.eventId("a2")).toString())
         assertNull(remote.events[CalendarRules.eventId("a4")])
+    }
+
+    @Test
+    fun `sottoattivita su due livelli`() = runBlocking {
+        store.replaceAll(sample(today))
+        suspend fun titles() = store.load().stepsOf("a7").map { it.title }
+        store.addStep("a7", "Cercare il fotografo", "s1")
+        assertEquals(3, titles().size)
+        suspend fun levels(n: Int) = store.load().list("fare")!!.let { store.putList(it.copy(stepLevels = n)) }
+        levels(2)
+        assertEquals(listOf("Fare le fototessere", "Cercare il fotografo"), titles().take(2))
+        // aggiungerne una riapre il nodo, che era fatto
+        assertTrue(store.load().steps.first { it.id == "s1" }.let { !it.done && it.expanded })
+        levels(0)
+        assertTrue(titles().isEmpty())
+        levels(2)
+        assertEquals(4, titles().size)
+
+        val child = store.load().steps.first { it.parentId == "s1" }.id
+        suspend fun done(id: String) = store.load().steps.first { it.id == id }.done
+        store.setStepDone("s1", true)
+        assertTrue(done(child))
+        store.setStepDone(child, false)
+        assertTrue(!done("s1"))
+
+        // un nodo che contiene qualcosa non entra in un altro
+        store.moveStep("s1", "s2")
+        assertNull(store.load().steps.first { it.id == "s1" }.parentId)
+        store.moveStep("s3", "s1")
+        assertEquals(listOf("s1", child, "s3", "s2"), store.load().stepsOf("a7").map { it.id })
+        store.moveStep(child, null)
+        assertEquals(listOf("s1", "s3", "s2", child), store.load().stepsOf("a7").map { it.id })
+        assertEquals(store.load().steps.toSet(), Backup.decode(Backup.encode(store.load(), 1)).steps.toSet())
+
+        store.promoteStep("s1")
+        val task = store.load().tasks.single { it.title == "Fare le fototessere" }
+        assertEquals(listOf("s3"), store.load().stepsOf(task.id).map { it.id })
+        store.moveStep(child, "s2")
+        store.removeStep("s2")
+        assertTrue(store.load().allStepsOf("a7").isEmpty())
+    }
+
+    @Test
+    fun `aggiornare dalla versione installata tiene i dati`() = runBlocking {
+        val name = "vecchio.db"
+        val file = context.getDatabasePath(name).apply { parentFile!!.mkdirs(); delete() }
+        val schema = Json.parseToJsonElement(File("schemas/it.clubaudiolibro.taskshelf.data.ShelfDatabase/1.json").readText()).jsonObject.getValue("database").jsonObject
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            schema.getValue("entities").jsonArray.map { it.jsonObject }.forEach { e ->
+                val table = e.getValue("tableName").jsonPrimitive.content
+                fun sql(o: JsonObject) = old.execSQL(o.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                sql(e)
+                e["indices"]?.jsonArray?.forEach { sql(it.jsonObject) }
+            }
+            schema.getValue("setupQueries").jsonArray.forEach { old.execSQL(it.jsonPrimitive.content) }
+            old.execSQL("INSERT INTO lists (id, name, color, icon, position, sort) VALUES ('l', 'Lista', 0, 'list', 0, 'DAY')")
+            old.execSQL("INSERT INTO tasks (id, listId, title, note, starred, priority, reminderShown, createdAt, position) VALUES ('t', 'l', 'Attività', '', 1, 'NONE', 0, 5, 0)")
+            old.execSQL("INSERT INTO steps (id, taskId, title, done, position) VALUES ('s', 't', 'Passo', 1, 0)")
+            old.version = 1
+        }
+        val now = ShelfDatabase.open(context, name)
+        val data = Store(now).load()
+        now.close()
+        assertEquals(listOf(TaskList("l", "Lista")), data.lists)
+        assertEquals(listOf(Task("t", "l", "Attività", starred = true, createdAt = 5)), data.tasks)
+        assertEquals(listOf(Step("s", "t", "Passo", true)), data.stepsOf("t"))
     }
 }

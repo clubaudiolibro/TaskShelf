@@ -3,6 +3,7 @@ package it.clubaudiolibro.taskshelf
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Looper
 import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
@@ -46,6 +47,7 @@ import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
@@ -173,6 +175,45 @@ class ScreensTest {
         tap("Elimina attività")
         rule.waitUntil(10_000) { load().task("a9") == null }
         see("Cose da fare")
+    }
+
+    @Test
+    fun sottolivelli() {
+        see("Mattina")
+        // la finestra della lista ha un campo di testo, che qui non sta mai fermo: si prova in scripts/smoke_test.py
+        runBlocking { store.putList(load().list("fare")!!.copy(stepLevels = 2)) }
+        tap("Liste"); tap("Cose da fare")
+        tap("Rinnovare la carta d'identità")
+        see("Quando ricordarmelo")
+        val node = "Prenotare l'appuntamento in Comune"
+        rule.onNode(hasContentDescription("Espandi $node")).performScrollTo().performClick()
+        val field = hasContentDescription("Nuova sottoattività in $node")
+        rule.waitUntilAtLeastOneExists(field, 10_000)
+        listOf("Cercare il numero", "Scegliere il giorno").forEachIndexed { i, text ->
+            rule.onNode(field).performScrollTo().performTextInput(text)
+            rule.onNode(field).performImeAction()
+            rule.waitUntil(10_000) { load().steps.count { it.parentId == "s2" } == i + 1 }
+        }
+        rule.onNode(hasContentDescription("Completa: Cercare il numero")).performScrollTo().performClick()
+        rule.waitUntil(10_000) { load().steps.any { it.parentId == "s2" && it.done } }
+        rule.onNode(hasContentDescription("Nuova sottoattività")).performScrollTo()
+        shot("13-sottolivelli")
+        tap("Indietro")
+        tap("Espandi Rinnovare la carta d'identità")
+        see("Scegliere il giorno")
+        shot("14-lista-nodi")
+        tap("Comprimi $node")
+        rule.waitUntil(10_000) { rule.onAllNodes(hasText("Scegliere il giorno")).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun `impostazioni della lista`() {
+        see("Mattina"); tap("Liste"); tap("Cose da fare"); tap("Opzioni")
+        // il campo di testo nella finestra qui non sta mai fermo: il tempo si fa passare a mano
+        rule.mainClock.autoAdvance = false
+        rule.onAllNodes(hasText("Modifica lista")).onFirst().performClick()
+        repeat(5) { rule.mainClock.advanceTimeBy(150); shadowOf(Looper.getMainLooper()).runToNextTask() }
+        rule.runOnUiThread { save(ShadowDialog.getLatestDialog().window!!.decorView, "12-lista-impostazioni") }
     }
 
     @Test

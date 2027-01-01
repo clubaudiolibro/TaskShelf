@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import it.clubaudiolibro.taskshelf.AppViewModel
@@ -81,13 +82,17 @@ import it.clubaudiolibro.taskshelf.ui.components.ChoiceDialog
 import it.clubaudiolibro.taskshelf.ui.components.DoneMark
 import it.clubaudiolibro.taskshelf.ui.components.DueDialog
 import it.clubaudiolibro.taskshelf.ui.components.FieldRow
+import it.clubaudiolibro.taskshelf.ui.components.NodeArrow
 import it.clubaudiolibro.taskshelf.ui.components.RecurrenceDialog
 import it.clubaudiolibro.taskshelf.ui.components.ReminderDialog
 import it.clubaudiolibro.taskshelf.ui.components.SectionTitle
 import it.clubaudiolibro.taskshelf.ui.components.ShelfDialog
 import it.clubaudiolibro.taskshelf.ui.components.StarButton
 import it.clubaudiolibro.taskshelf.ui.components.label
+import it.clubaudiolibro.taskshelf.ui.components.nodeLine
 import it.clubaudiolibro.taskshelf.ui.components.rememberNotificationPermission
+import it.clubaudiolibro.taskshelf.ui.components.stepCount
+import it.clubaudiolibro.taskshelf.ui.components.stepLabel
 import it.clubaudiolibro.taskshelf.ui.theme.Shelf
 import java.time.Instant
 import java.time.LocalDate
@@ -162,10 +167,10 @@ fun TaskScreen(model: AppViewModel, data: Dataset, today: LocalDate, id: String,
                 Icons.AutoMirrored.Rounded.Label, "Etichette", value = data.tagsOf(task.id).joinToString(", ") { it.name }.ifEmpty { "Nessuna" },
                 onClick = { dialog = "tags" },
             )
-            SectionTitle("Sottoattività", Modifier.padding(start = Shelf.margin))
-            Column(Modifier.padding(horizontal = 12.dp)) {
-                data.stepsOf(task.id).forEach { step -> key(step.id) { StepRow(model, step) } }
-                NewStep { title -> model.change { addStep(task.id, title) } }
+            val levels = data.stepLevels(task.id)
+            if (levels > 0) {
+                SectionTitle("Sottoattività", Modifier.padding(start = Shelf.margin))
+                StepEditor(model, task.id, data.stepsOf(task.id), nested = levels > 1)
             }
             PlainField(
                 task.id, task.note, "Note", Modifier.padding(horizontal = Shelf.margin, vertical = 12.dp).fillMaxWidth()
@@ -257,27 +262,55 @@ private fun PlainField(key: String, value: String, label: String, modifier: Modi
     )
 }
 
+/** Le sottoattività da modificare; con [nested] ognuna è un nodo che ne contiene altre. */
 @Composable
-private fun StepRow(model: AppViewModel, step: Step) {
+private fun StepEditor(model: AppViewModel, taskId: String, steps: List<Step>, nested: Boolean) {
+    val inside = steps.groupBy { it.parentId }
+    val top = inside[null].orEmpty()
+    Column(Modifier.padding(horizontal = 12.dp)) {
+        top.forEachIndexed { i, step ->
+            key(step.id) {
+                val children = inside[step.id].orEmpty()
+                StepRow(model, step, children, if (nested) top.getOrNull(i - 1) else null, nested)
+                if (nested && step.expanded) Column(Modifier.nodeLine(24.dp, Shelf.colors.line).padding(start = 36.dp)) {
+                    children.forEach { child -> key(child.id) { StepRow(model, child, emptyList(), null, false) } }
+                    NewStep("Nuova sottoattività in ${step.title}", "Aggiungi qui dentro") { title -> model.change { addStep(taskId, title, step.id) } }
+                }
+            }
+        }
+        NewStep("Nuova sottoattività", "Aggiungi una sottoattività") { title -> model.change { addStep(taskId, title) } }
+    }
+}
+
+/** [above] è il nodo precedente, dove la si può spostare; [node] se ha la freccia per aprirsi. */
+@Composable
+private fun StepRow(model: AppViewModel, step: Step, children: List<Step>, above: Step?, node: Boolean) {
     var menu by remember { mutableStateOf(false) }
+    val paper = Shelf.colors.page
     Row(verticalAlignment = Alignment.CenterVertically) {
-        DoneMark(step.done, Shelf.colors.page, (if (step.done) "Segna da fare: " else "Completa: ") + step.title, size = 22.dp) { model.change { editStep(step.id) { it.copy(done = !it.done) } } }
+        DoneMark(step.done, paper, stepLabel(step), size = 22.dp) { model.change { setStepDone(step.id, !step.done) } }
         PlainField(
             step.id, step.title, "Sottoattività", Modifier.weight(1f),
-            Shelf.body.copy(color = if (step.done) Shelf.colors.page.muted else Shelf.colors.page.ink, textDecoration = if (step.done) TextDecoration.LineThrough else null), multiline = false,
+            Shelf.body.copy(color = if (step.done) paper.muted else paper.ink, textDecoration = if (step.done) TextDecoration.LineThrough else null), multiline = false,
         ) { text -> if (text.isNotBlank()) model.change { editStep(step.id) { it.copy(title = text) } } }
+        if (node) {
+            if (children.isNotEmpty()) Text(stepCount(children), style = Shelf.detail, color = paper.muted)
+            NodeArrow(step.expanded, step.title, paper) { model.change { editStep(step.id) { it.copy(expanded = !it.expanded) } } }
+        }
         Box {
             IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Opzioni di ${step.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             DropdownMenu(menu, { menu = false }) {
+                if (above != null && children.isEmpty()) DropdownMenuItem({ Text("Sposta dentro «${above.title}»", maxLines = 1, overflow = TextOverflow.Ellipsis) }, { menu = false; model.change { moveStep(step.id, above.id) } })
+                if (step.parentId != null) DropdownMenuItem({ Text("Porta al primo livello") }, { menu = false; model.change { moveStep(step.id, null) } })
                 DropdownMenuItem({ Text("Trasforma in attività") }, { menu = false; model.change { promoteStep(step.id) } })
-                DropdownMenuItem({ Text("Elimina") }, { menu = false; model.change { removeStep(step.id) } })
+                DropdownMenuItem({ Text(if (children.isEmpty()) "Elimina" else "Elimina con quelle dentro") }, { menu = false; model.change { removeStep(step.id) } })
             }
         }
     }
 }
 
 @Composable
-private fun NewStep(onAdd: (String) -> Unit) {
+private fun NewStep(label: String, hint: String, onAdd: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     fun send() {
         if (text.isNotBlank()) onAdd(text)
@@ -286,14 +319,14 @@ private fun NewStep(onAdd: (String) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
         Icon(Icons.Rounded.Add, null, Modifier.padding(12.dp), tint = MaterialTheme.colorScheme.primary)
         BasicTextField(
-            text, { text = it }, Modifier.weight(1f).semantics { contentDescription = "Nuova sottoattività" },
+            text, { text = it }, Modifier.weight(1f).semantics { contentDescription = label },
             textStyle = Shelf.body.copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { send() }),
             decorationBox = { inner ->
                 Box {
-                    if (text.isEmpty()) Text("Aggiungi una sottoattività", color = MaterialTheme.colorScheme.primary, style = Shelf.body)
+                    if (text.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.primary, style = Shelf.body)
                     inner()
                 }
             },

@@ -1,6 +1,7 @@
 package it.clubaudiolibro.taskshelf.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Query
@@ -59,7 +60,7 @@ interface ShelfDao {
     @Query("DELETE FROM folders WHERE id = :id") suspend fun deleteFolder(id: String)
     @Query("DELETE FROM lists WHERE id = :id") suspend fun deleteList(id: String)
     @Query("DELETE FROM tasks WHERE id = :id") suspend fun deleteTask(id: String)
-    @Query("DELETE FROM steps WHERE id = :id") suspend fun deleteStep(id: String)
+    @Query("DELETE FROM steps WHERE id = :id OR parentId = :id") suspend fun deleteStep(id: String)
     @Query("DELETE FROM tags WHERE id = :id") suspend fun deleteTag(id: String)
     @Query("DELETE FROM task_tags WHERE taskId = :taskId AND tagId = :tagId") suspend fun deleteTaskTag(taskId: String, tagId: String)
     @Query("DELETE FROM folders") suspend fun clearFolders()
@@ -69,14 +70,16 @@ interface ShelfDao {
 
 @Database(
     entities = [Folder::class, TaskList::class, Task::class, Step::class, Tag::class, TaskTag::class, Settings::class],
-    version = 1,
+    version = 2,
+    // 2: sottoattività dentro le sottoattività e numero di livelli per lista
+    autoMigrations = [AutoMigration(1, 2)],
 )
 @TypeConverters(Converters::class)
 abstract class ShelfDatabase : RoomDatabase() {
     abstract fun dao(): ShelfDao
 
     companion object {
-        fun open(context: Context): ShelfDatabase =
-            Room.databaseBuilder(context, ShelfDatabase::class.java, "taskshelf.db").build()
+        fun open(context: Context, name: String = "taskshelf.db"): ShelfDatabase =
+            Room.databaseBuilder(context, ShelfDatabase::class.java, name).build()
     }
 }
