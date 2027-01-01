@@ -2,6 +2,7 @@
 
 package it.clubaudiolibro.taskshelf.core
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -46,7 +47,11 @@ data class TaskList(
     val folderId: String? = null,
     val position: Int = 0,
     val sort: SortMode = SortMode.DAY,
-)
+    /** Quanti livelli di sottoattività si vedono: 0, 1 o 2. Quelli più profondi restano salvati, nascosti. */
+    @ColumnInfo(defaultValue = "1") val stepLevels: Int = 1,
+) {
+    companion object { const val MAX_STEP_LEVELS = 2 }
+}
 
 enum class Priority { NONE, LOW, MEDIUM, HIGH }
 
@@ -79,6 +84,8 @@ data class Task(
     /** La ripetizione nata completando questa: serve ad annullare. */
     val nextId: String? = null,
     val position: Int = 0,
+    /** Negli elenchi mostra anche le sottoattività. */
+    @ColumnInfo(defaultValue = "0") val expanded: Boolean = false,
 ) {
     val done: Boolean get() = completedAt != null
 
@@ -98,6 +105,10 @@ data class Step(
     val title: String,
     val done: Boolean = false,
     val position: Int = 0,
+    /** La sottoattività che la contiene; null al primo livello. */
+    val parentId: String? = null,
+    /** Il nodo è aperto e mostra quelle dentro. */
+    @ColumnInfo(defaultValue = "0") val expanded: Boolean = false,
 )
 
 @Serializable
@@ -144,7 +155,21 @@ data class Dataset(
 ) {
     fun list(id: String?): TaskList? = lists.find { it.id == id }
     fun task(id: String?): Task? = tasks.find { it.id == id }
-    fun stepsOf(taskId: String): List<Step> = stepsByTask[taskId].orEmpty()
+
+    /** Quanti livelli di sottoattività ha l'attività, secondo la sua lista. */
+    fun stepLevels(taskId: String): Int = list(task(taskId)?.listId)?.stepLevels?.coerceIn(0, TaskList.MAX_STEP_LEVELS) ?: 1
+
+    /** Le sottoattività che si vedono, ognuna seguita da quelle che contiene. */
+    fun stepsOf(taskId: String): List<Step> {
+        val all = stepsByTask[taskId] ?: return emptyList()
+        val levels = stepLevels(taskId)
+        if (levels == 0) return emptyList()
+        val inside = all.groupBy { it.parentId }
+        return inside[null].orEmpty().flatMap { if (levels > 1) listOf(it) + inside[it.id].orEmpty() else listOf(it) }
+    }
+
+    /** Anche quelle nascoste dal numero di livelli della lista. */
+    fun allStepsOf(taskId: String): List<Step> = stepsByTask[taskId].orEmpty()
     fun tagsOf(taskId: String): List<Tag> = tagsByTask[taskId].orEmpty()
 
     private val stepsByTask by lazy { steps.sortedBy { it.position }.groupBy { it.taskId } }

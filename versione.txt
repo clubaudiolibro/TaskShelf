@@ -1,3 +1,3 @@
-1.1.1
+1.2.0
 
-Corretto il widget: ora rispondono ai tocchi il cambio lista, la spunta, la stellina e il tasto Aggiorna.
+Sottolivelli: nelle impostazioni di ogni lista si sceglie se le attività non hanno sottoattività, ne hanno un livello o due. Con due livelli ogni sottoattività è un nodo che si espande e si comprime. Le sottoattività si possono aprire anche dall'elenco della lista.

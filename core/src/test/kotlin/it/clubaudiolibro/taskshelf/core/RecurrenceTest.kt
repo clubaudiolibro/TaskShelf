@@ -48,7 +48,7 @@ class RecurrenceTest {
             recurrence = Recurrence(RepeatUnit.MONTH, monthDay = 5), reminderShown = true, myDay = d("2026-03-05"),
         )
         val data = Dataset(
-            lists = listOf(TaskList("l", "L")), tasks = listOf(task), steps = listOf(Step("s", "a", "Bonifico", true)),
+            lists = listOf(TaskList("l", "L")), tasks = listOf(task), steps = listOf(Step("s", "a", "Bonifico", true), Step("s2", "a", "Codice IBAN", true, parentId = "s")),
             tags = listOf(Tag("t", "casa")), taskTags = listOf(TaskTag("a", "t")),
         )
         val c = complete(data, task, 5, d("2026-03-05"))
@@ -58,7 +58,9 @@ class RecurrenceTest {
         assertEquals(d("2026-04-05"), next.dueDate)
         assertEquals(LocalDateTime.parse("2026-04-04T09:00"), next.nextReminder)
         assertNull(next.myDay)
-        assertEquals(listOf(false), c.nextSteps.map { it.done })
+        // anche il livello nascosto dalla lista, agganciato alla copia del suo nodo
+        assertEquals(listOf(false, false), c.nextSteps.map { it.done })
+        assertEquals(listOf(null, c.nextSteps[0].id), c.nextSteps.map { it.parentId })
         assertEquals(listOf(TaskTag(next.id, "t")), c.nextTags)
         assertNull(complete(data, task.copy(recurrence = null), 5, early).next)
     }

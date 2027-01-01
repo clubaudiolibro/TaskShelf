@@ -107,10 +107,12 @@ fun complete(data: Dataset, task: Task, now: Long, today: LocalDate): Completion
         completedAt = null,
         nextId = null,
     )
+    val steps = data.allStepsOf(task.id)
+    val stepIds = steps.associate { it.id to newId() }
     return Completion(
         done.copy(nextId = next.id),
         next,
-        data.stepsOf(task.id).map { it.copy(id = newId(), taskId = next.id, done = false) },
+        steps.map { it.copy(id = stepIds.getValue(it.id), taskId = next.id, done = false, parentId = stepIds[it.parentId]) },
         data.tagsOf(task.id).map { TaskTag(next.id, it.id) },
     )
 }

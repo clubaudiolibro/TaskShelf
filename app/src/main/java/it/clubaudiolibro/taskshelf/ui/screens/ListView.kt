@@ -50,6 +50,7 @@ import it.clubaudiolibro.taskshelf.ui.components.EmptyNote
 import it.clubaudiolibro.taskshelf.ui.components.Pill
 import it.clubaudiolibro.taskshelf.ui.components.ScreenTitle
 import it.clubaudiolibro.taskshelf.ui.components.ShelfDialog
+import it.clubaudiolibro.taskshelf.ui.components.StepTree
 import it.clubaudiolibro.taskshelf.ui.components.SwipeRow
 import it.clubaudiolibro.taskshelf.ui.components.TaskLine
 import it.clubaudiolibro.taskshelf.ui.components.taskMeta
@@ -96,13 +97,22 @@ fun ListScreen(model: AppViewModel, data: Dataset, today: LocalDate, view: Strin
 
     @Composable
     fun Line(task: Task, group: Views.Group?, modifier: Modifier = Modifier) = SwipeRow({ model.toggleMyDay(task) }, { model.delete(listOf(task)) }) {
-        TaskLine(
-            task, colors.page, taskMeta(data, task, today, showList = list == null, showDue = true, showDay = group != Views.Group.TODAY),
-            onOpen = { open(Routes.task(task.id)) }, onDone = { model.toggleDone(task) },
-            onStar = { model.edit(task) { it.copy(starred = !it.starred) } },
-            modifier = modifier.background(colors.page.back).padding(start = 22.dp, end = 12.dp),
-            late = !task.done && task.dueDate != null && task.dueDate!! < today,
-        )
+        val steps = data.stepsOf(task.id)
+        Column(modifier.background(colors.page.back).padding(start = 22.dp, end = 12.dp)) {
+            TaskLine(
+                task, colors.page, taskMeta(data, task, today, showList = list == null, showDue = true, showDay = group != Views.Group.TODAY),
+                onOpen = { open(Routes.task(task.id)) }, onDone = { model.toggleDone(task) },
+                onStar = { model.edit(task) { it.copy(starred = !it.starred) } },
+                late = !task.done && task.dueDate != null && task.dueDate!! < today,
+                expanded = if (steps.isEmpty()) null else task.expanded,
+                onExpand = { model.edit(task) { it.copy(expanded = !it.expanded) } },
+            )
+            if (task.expanded && steps.isNotEmpty()) StepTree(
+                steps, onOpen = { open(Routes.task(task.id)) },
+                onDone = { step -> model.change { setStepDone(step.id, !step.done) } },
+                onExpand = { step -> model.change { editStep(step.id) { it.copy(expanded = !it.expanded) } } },
+            )
+        }
     }
 
     /** La barra colorata a sinistra del gruppo: arrotondata solo in cima e in fondo. */

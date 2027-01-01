@@ -223,7 +223,7 @@ fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (S
     }
 }
 
-/** Nome, colore, icona e cartella di una lista. */
+/** Nome, colore, icona, sottolivelli e cartella di una lista. */
 @Composable
 fun ListDialog(list: TaskList, folders: List<Folder>, onDismiss: () -> Unit, onSave: (TaskList) -> Unit) {
     var edited by remember { mutableStateOf(list) }
@@ -246,6 +246,21 @@ fun ListDialog(list: TaskList, folders: List<Folder>, onDismiss: () -> Unit, onS
                 ) { ListBadge(entry.image, if (on) Shelf.tint(edited.color) else MaterialTheme.colorScheme.outline, 40.dp) }
             }
         }
+        Text("Sottolivelli", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (0..TaskList.MAX_STEP_LEVELS).forEach { levels ->
+                androidx.compose.material3.FilterChip(edited.stepLevels == levels, { edited = edited.copy(stepLevels = levels) }, { Text(if (levels == 0) "Nessuno" else "$levels") })
+            }
+        }
+        Text(
+            when {
+                edited.stepLevels < list.stepLevels -> "Le sottoattività dei livelli tolti restano salvate ma nascoste: tornano se rialzi il numero."
+                edited.stepLevels == 0 -> "Le attività non hanno sottoattività."
+                edited.stepLevels == 1 -> "Ogni attività può avere sottoattività."
+                else -> "Ogni sottoattività può contenerne altre, da espandere e comprimere."
+            },
+            style = Shelf.detail, color = Shelf.colors.page.muted,
+        )
         if (folders.isNotEmpty()) {
             Text("Cartella", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

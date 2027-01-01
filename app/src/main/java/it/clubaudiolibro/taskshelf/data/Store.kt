@@ -137,23 +137,57 @@ class Store(private val db: ShelfDatabase, private val onChange: () -> Unit = {}
 
     // --- sottoattività
 
-    suspend fun addStep(taskId: String, title: String) = write {
-        val last = steps().filter { it.taskId == taskId }.maxOfOrNull { it.position } ?: -1
-        if (task(taskId) != null) putSteps(listOf(Step(taskId = taskId, title = title.trim(), position = last + 1)))
+    /** In fondo alle altre; con [parentId] dentro quella sottoattività, che torna da fare. */
+    suspend fun addStep(taskId: String, title: String, parentId: String? = null) = write {
+        if (task(taskId) == null) return@write
+        val all = steps().filter { it.taskId == taskId }
+        val parent = all.find { it.id == parentId }
+        if (parentId != null && parent?.parentId != null) return@write
+        putSteps(listOfNotNull(
+            Step(taskId = taskId, title = title.trim(), position = after(all, parent?.id), parentId = parent?.id),
+            parent?.copy(done = false, expanded = true),
+        ))
     }
+
+    private fun after(all: List<Step>, parentId: String?) = (all.filter { it.parentId == parentId }.maxOfOrNull { it.position } ?: -1) + 1
 
     suspend fun editStep(id: String, edit: (Step) -> Step) = write {
         steps().find { it.id == id }?.let { putSteps(listOf(edit(it))) }
     }
 
+    /** Spuntare un nodo spunta anche quelle dentro; se una torna da fare, torna da fare anche il nodo. */
+    suspend fun setStepDone(id: String, done: Boolean) = write {
+        val all = steps()
+        val step = all.find { it.id == id } ?: return@write
+        val linked = if (done) all.filter { it.parentId == id } else all.filter { it.id == step.parentId }
+        putSteps((linked + step).map { it.copy(done = done) })
+    }
+
+    /** Dentro [parentId], o al primo livello con null. */
+    suspend fun moveStep(id: String, parentId: String?) = write {
+        val all = steps()
+        val step = all.find { it.id == id } ?: return@write
+        val parent = all.find { it.id == parentId }
+        // solo due livelli: chi contiene qualcosa non può finire dentro un'altra
+        if (parentId != null && (parent == null || parent.id == id || parent.taskId != step.taskId || parent.parentId != null || all.any { it.parentId == id })) return@write
+        putSteps(listOfNotNull(
+            step.copy(parentId = parentId, position = after(all.filter { it.taskId == step.taskId }, parentId)),
+            parent?.copy(expanded = true, done = parent.done && step.done),
+        ))
+    }
+
     suspend fun removeStep(id: String) = write { deleteStep(id) }
 
-    /** La sottoattività diventa un'attività della stessa lista. */
+    /** La sottoattività diventa un'attività della stessa lista, con le sue dentro. */
     suspend fun promoteStep(id: String) {
-        val step = load().steps.find { it.id == id } ?: return
-        val parent = load().task(step.taskId) ?: return
-        addTask(Views.list(parent.listId), step.title, LocalDate.now())
-        removeStep(id)
+        val data = load()
+        val step = data.steps.find { it.id == id } ?: return
+        val parent = data.task(step.taskId) ?: return
+        val task = addTask(Views.list(parent.listId), step.title, LocalDate.now())
+        write {
+            putSteps(steps().filter { it.parentId == id }.map { it.copy(taskId = task.id, parentId = null) })
+            deleteStep(id)
+        }
     }
 
     // --- etichette

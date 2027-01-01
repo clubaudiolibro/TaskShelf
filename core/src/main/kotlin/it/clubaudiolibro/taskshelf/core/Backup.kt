@@ -49,6 +49,9 @@ object Backup {
         check(data.lists.all { it.folderId == null || it.folderId in folders })
         check(data.tasks.all { it.listId in lists })
         check(data.steps.all { it.taskId in tasks })
+        // una sottoattività sta solo dentro una di primo livello della stessa attività
+        val top = data.steps.filter { it.parentId == null }.associate { it.id to it.taskId }
+        check(data.steps.all { it.parentId == null || top[it.parentId] == it.taskId })
         check(data.taskTags.all { it.taskId in tasks && it.tagId in tags })
         check(data.taskTags.toSet().size == data.taskTags.size)
     }

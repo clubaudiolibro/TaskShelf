@@ -108,6 +108,9 @@ fun TaskLine(
     late: Boolean = false,
     /** Una ripetizione futura: si apre ma non si può ancora spuntare. */
     preview: Boolean = false,
+    /** null quando non c'è niente da espandere. */
+    expanded: Boolean? = null,
+    onExpand: () -> Unit = {},
 ) {
     Row(modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
         if (time != null) Text(time, Modifier.width(48.dp), style = Shelf.time, color = paper.muted, maxLines = 1)
@@ -121,6 +124,7 @@ fun TaskLine(
             )
             if (meta.isNotEmpty()) Text(meta, style = Shelf.detail, color = if (late) Shelf.colors.late else paper.muted)
         }
+        if (expanded != null) NodeArrow(expanded, task.title, paper, onExpand)
         StarButton(task.starred, paper, onStar)
     }
 }
